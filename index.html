@@ -1226,5 +1226,40 @@ document.addEventListener('keydown',e=>{
   else if(SES.phase==='done'&&e.key==='Enter') endSession();
 });
 renderAll();
+/* ---------- anonymous usage counter (classmate web app only) ----------
+   Sends visit and session counts to GoatCounter. Only the event name and screen width are sent
+   by this code: never names, questions, answers, scores or notes. No cookies, no third-party script.
+   sendBeacon uses POST, so the offline cache in sw.js leaves it alone; offline it just fails quietly.
+   Open the app once with #no-count to leave this browser out (#count turns it back on). */
+var COUNTER={url:'https://pocket400.goatcounter.com/count',host:'mjoslin09.github.io',gap:30*60*1000,off:false};
+try{
+  if(location.hash==='#no-count') localStorage.setItem(KEY+'_nocount','1');
+  if(location.hash==='#count') localStorage.removeItem(KEY+'_nocount');
+  COUNTER.off=localStorage.getItem(KEY+'_nocount')==='1';
+}catch(e){}
+function countEvent(name,title,visit){
+  if(COUNTER.off||location.hostname!==COUNTER.host||navigator.webdriver) return;
+  try{ navigator.sendBeacon(COUNTER.url+'?p='+encodeURIComponent(name)+'&t='+encodeURIComponent(title)+(visit?'':'&e=true')+'&s='+screen.width+'&rnd='+Math.random().toString(36).slice(2,7)); }catch(e){}
+}
+// one visit per 30 minutes away: phones resume the app without reloading, and updates reload it
+var counterSeen=0;
+function countVisit(){
+  if(document.visibilityState!=='visible') return;
+  let last=counterSeen; try{ last=Math.max(last,+localStorage.getItem(KEY+'_seen')||0); }catch(e){}
+  const now=Date.now(); if(now-last>COUNTER.gap) countEvent('/app','App opened',true);
+  countStamp(now);
+}
+function countStamp(now){ counterSeen=now; try{ localStorage.setItem(KEY+'_seen',String(now)); }catch(e){} }
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') countVisit(); else countStamp(Date.now()); });
+countVisit();
+
+const COUNT_KINDS={lesson:['lesson-finished','Lesson finished'],practice:['practice-finished','Practice finished'],brief:['market-check-finished','Daily market check finished'],market:['market-questions-finished','Market questions finished']};
+const summary0=summary, flashCard0=flashCard, sdStart0=sdStart, sdFinish0=sdFinish, viewProgress0=viewProgress;
+summary=function(){ const c=COUNT_KINDS[SES.kind]; if(c&&!SES.counted){ SES.counted=true; countEvent(...c); } return summary0(); };
+flashCard=function(){ const h=flashCard0(); if(SES.phase==='done'&&!SES.counted){ SES.counted=true; countEvent('flashcards-finished','Flashcards finished'); } return h; };
+sdStart=function(...a){ const r=sdStart0(...a); countEvent('superday-started','Superday started'); return r; };
+sdFinish=function(...a){ const r=sdFinish0(...a); countEvent('superday-finished','Superday finished'); return r; };
+viewProgress=function(){ return viewProgress0()+'<p class="note-s">This app counts anonymous visits and finished sessions using GoatCounter. It never sends your name, answers, scores or notes.</p>'; };
+if(S.tab==='progress') renderAll();
 </script>
 <script>if("serviceWorker" in navigator){const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.register("sw.js").catch(()=>{});navigator.serviceWorker.addEventListener("controllerchange",()=>{if(had&&!(typeof SES!=="undefined"&&SES))location.reload();});document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).catch(()=>{});});}</script></body></html>
